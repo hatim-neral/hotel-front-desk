@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import type { Settings } from '../types';
 import { adminSignIn, receptionSignIn, startShift } from '../auth';
-import { cachedHotelName } from '../storage';
+import { copyFromOnline, onlineCopyDone } from '../fromOnline';
 import { Field } from '../components/ui';
 
 type Desk = 'reception' | 'admin';
@@ -16,13 +17,13 @@ function savedTab(): Desk {
 
 // Sign in as reception (a login the admin made in Settings) or as the admin (built into the site).
 // Nobody can create an account here. Signing in starts the person's shift.
-export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
-  const hotelName = cachedHotelName();
+export default function Login({ settings, onLoggedIn }: { settings: Settings; onLoggedIn: (message?: string) => void }) {
   const [desk, setDesk] = useState<Desk>(savedTab);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [copying, setCopying] = useState(false);
 
   const pick = (d: Desk) => {
     setDesk(d);
@@ -43,8 +44,14 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
     setBusy(true);
     const result = await (desk === 'admin' ? adminSignIn : receptionSignIn)(username, password);
     if ('user' in result) {
+      // The admin's first sign-in brings back the bills saved in the online database (once)
+      let message: string | undefined;
+      if (desk === 'admin' && !onlineCopyDone()) {
+        setCopying(true);
+        message = await copyFromOnline(password).catch((e: Error) => `Online bills not copied yet: ${e.message}. Try again in Settings.`);
+      }
       await startShift(result.user);
-      onLoggedIn();
+      onLoggedIn(message);
       return;
     }
     setBusy(false);
@@ -56,8 +63,8 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
     <div className="login-wrap">
       <div className="login card">
         <div className="login-brand">
-          <span className="brand-mark" aria-hidden>{hotelName.trim()[0]?.toUpperCase() || 'H'}</span>
-          <strong>{hotelName}</strong>
+          <span className="brand-mark" aria-hidden>{settings.hotelName.trim()[0]?.toUpperCase() || 'H'}</span>
+          <strong>{settings.hotelName}</strong>
         </div>
         <form className="stack form" onSubmit={submit} noValidate>
           <h1>Sign in</h1>
@@ -107,7 +114,7 @@ export default function Login({ onLoggedIn }: { onLoggedIn: () => void }) {
           </Field>
           {error && <p className="field-error" role="alert">{error}</p>}
           <button type="submit" className="btn btn-primary btn-xl" disabled={busy}>
-            {desk === 'admin' ? 'Sign in as admin' : 'Sign in'}
+            {copying ? 'Copying bills from the online database…' : desk === 'admin' ? 'Sign in as admin' : 'Sign in'}
           </button>
           {desk === 'reception' && <p className="muted small">Forgot your password? Ask the admin to reset it.</p>}
         </form>
