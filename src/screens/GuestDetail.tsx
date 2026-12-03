@@ -42,6 +42,7 @@ export default function GuestDetail({
   // Actual check-out date and time; starts at now, can be changed if the guest left earlier
   const [outDate, setOutDate] = useState(todayStr);
   const [outTime, setOutTime] = useState(nowTime);
+  const [chargeLate, setChargeLate] = useState(true);
   const [coverOpen, setCoverOpen] = useState(false);
   const [changingRoom, setChangingRoom] = useState(false);
 
@@ -55,8 +56,16 @@ export default function GuestDetail({
   const hotelState = settings.gstin ? gstState(settings.gstin) : undefined;
   const companyState = g.billTo ? gstState(g.billTo.gstin) : undefined;
   const companyContact = g.billTo && [g.billTo.contactPerson, g.billTo.phone, g.billTo.email].filter(Boolean).join(' · ');
-  // While checking out, the bill runs to the chosen check-out date
-  const outBill = billFor({ ...g, status: 'out', checkOutDate: outDate });
+  // While checking out, the bill runs to the chosen check-out date; leaving after the check-out time
+  // (e.g. 11:00) adds a day unless the desk lets it go
+  const standardOut = g.checkOutTime || '11:00';
+  const leftLate = !!outTime && outTime > standardOut;
+  const lateDays = (time: string, charge: boolean) => (charge && time > standardOut ? 1 : 0);
+  const closingBill = (x: Guest, date: string, time = outTime, charge = chargeLate) =>
+    billFor({ ...x, status: 'out', checkOutDate: date, lateDays: lateDays(time, charge) });
+  const outBill = closingBill(g, outDate);
+  const restartPayment = (b: ReturnType<typeof billFor>) =>
+    setPayRows([{ amount: String(Math.abs(b.balance)), mode: payRows[0]?.mode ?? 'Cash' }]);
   const outError =
     !outDate || !outTime
       ? 'Enter the check-out date and time'
@@ -111,6 +120,7 @@ export default function GuestDetail({
       status: 'out',
       checkOutDate: outDate,
       checkOutTime: outTime,
+      lateDays: lateDays(outTime, chargeLate),
       checkedOutAt: new Date().toISOString(),
       checkedOutBy: actor().by,
       checkOutShift: actor().shiftId,
@@ -126,8 +136,7 @@ export default function GuestDetail({
   const addCoverAtCheckout = async (c: Charge) => {
     const updated = withCharge(g, c);
     await saveGuest(updated);
-    const b = billFor({ ...updated, status: 'out', checkOutDate: outDate });
-    setPayRows([{ amount: String(Math.abs(b.balance)), mode: payRows[0]?.mode ?? 'Cash' }]);
+    restartPayment(closingBill(updated, outDate));
     setCoverOpen(false);
     onChanged(`Cover charge of ${rupees(Number(c.amount))} added`);
   };
@@ -264,14 +273,33 @@ export default function GuestDetail({
                     onChange={(e) => {
                       setOutDate(e.target.value);
                       // the bill changes with the number of nights; start the payment again from the new balance
-                      const b = billFor({ ...g, status: 'out', checkOutDate: e.target.value });
-                      setPayRows([{ amount: String(Math.abs(b.balance)), mode: payRows[0]?.mode ?? 'Cash' }]);
+                      restartPayment(closingBill(g, e.target.value));
                     }}
                   />
                 </Field>
                 <Field label="Check-out time" hint="Change it if the guest left earlier">
-                  <input type="time" value={outTime} onChange={(e) => setOutTime(e.target.value)} />
+                  <input
+                    type="time"
+                    value={outTime}
+                    onChange={(e) => {
+                      setOutTime(e.target.value);
+                      restartPayment(closingBill(g, outDate, e.target.value));
+                    }}
+                  />
                 </Field>
+                {leftLate && (
+                  <label className="check wide">
+                    <input
+                      type="checkbox"
+                      checked={chargeLate}
+                      onChange={(e) => {
+                        setChargeLate(e.target.checked);
+                        restartPayment(closingBill(g, outDate, outTime, e.target.checked));
+                      }}
+                    />
+                    Late check-out (after {formatTime(standardOut)}) — charge 1 extra day
+                  </label>
+                )}
               </div>
               <BillSummary bill={outBill} payments={g.payments} hotelGstin={settings.gstin} />
               {coverOpen ? (
@@ -326,6 +354,7 @@ export default function GuestDetail({
                 onClick={() => {
                   setOutDate(todayStr());
                   setOutTime(nowTime());
+                  setChargeLate(true);
                   setPayRows([{ amount: String(Math.abs(bill.balance)), mode: 'Cash' }]);
                   setConfirmOut(true);
                 }}

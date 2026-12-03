@@ -144,7 +144,10 @@ export function rateBeforeGst(g: Pick<Guest, 'ratePerNight' | 'gstRate' | 'gstIn
 // GST is charged on room charges only; extra bills and the cover charge have none. (Stays from before
 // this rule taxed the whole bill and keep doing so.) Payments, and refunds as negatives, are taken off.
 export function billFor(g: Guest) {
-  const nights = Math.max(1, nightsBetween(g.checkInDate, g.status === 'in' ? todayStr() : g.checkOutDate));
+  // Charged per day up to the check-out time (11:00): still here after it on the last day adds a day.
+  // While in-house that is judged by the clock; a closed stay keeps what was decided at check-out.
+  const late = g.status === 'in' ? (nowTime() > (g.checkOutTime || '11:00') ? 1 : 0) : (g.lateDays ?? 0);
+  const nights = Math.max(1, nightsBetween(g.checkInDate, g.status === 'in' ? todayStr() : g.checkOutDate) + late);
   // When the tariff includes GST, the room charges shown are the part before GST
   const inclusive = tariffIncludesGst(g);
   const roomCharged = nights * (Number(g.ratePerNight) || 0);

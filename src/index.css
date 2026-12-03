@@ -731,3 +731,17 @@ button.quick-result { width: 100%; border: none; background: none; font: inherit
 
 /* Passwords are masked without being password fields, so browsers do not save them */
 .pin-mask { -webkit-text-security: disc; text-security: disc; }
+
+/* a single tick box with its label on one line */
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}

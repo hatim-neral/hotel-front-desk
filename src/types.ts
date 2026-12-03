@@ -158,7 +158,8 @@ export interface Guest {
   checkInDate: string; // YYYY-MM-DD
   checkInTime: string; // HH:MM
   checkOutDate: string; // optional at check-in; set to the actual date on check-out
-  checkOutTime: string;
+  checkOutTime: string; // planned check-out time (the hotel's, e.g. 11:00) until the guest leaves, then the actual time
+  lateDays?: number; // extra day charged at check-out for leaving after the check-out time
 
   // Payment
   ratePerNight: string;
