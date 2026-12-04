@@ -12,7 +12,7 @@ import AddBill from './screens/AddBill';
 import Reports from './screens/Reports';
 import Login from './screens/Login';
 import ShiftEnd from './screens/ShiftEnd';
-import { resumeSession } from './auth';
+import { LOGIN_ENABLED, openWithoutLogin, resumeSession } from './auth';
 import { getSession, isAdmin } from './session';
 import { formatTime } from './utils';
 import type { BoardFilter } from './components/RoomBoard';
@@ -60,7 +60,7 @@ export default function App() {
   const [, setSessionTick] = useState(0); // re-render after login / logout
 
   const refresh = useCallback(async () => {
-    if (!getSession()) await resumeSession(loadSessionRef());
+    if (!getSession()) await (LOGIN_ENABLED ? resumeSession(loadSessionRef()) : openWithoutLogin());
     setGuests(await listGuests());
     setSettings(await loadSettings());
     setRooms(await listRooms());
@@ -86,6 +86,7 @@ export default function App() {
   if (!loaded) return null;
   const session = getSession();
   if (!session) {
+    if (!LOGIN_ENABLED) return null; // a new shift is being opened
     return (
       <Login
         settings={settings}
@@ -154,6 +155,7 @@ export default function App() {
           onEnded={() => {
             setSessionTick((n) => n + 1);
             location.hash = '#/';
+            if (!LOGIN_ENABLED) refresh();
           }}
         />
       );
@@ -195,13 +197,13 @@ export default function App() {
               {n.label}
             </a>
           ))}
-          <a className={`nav-link user-chip${page === 'shift' ? ' active' : ''}`} href="#/shift" title="End shift / log out">
+          {LOGIN_ENABLED && <a className={`nav-link user-chip${page === 'shift' ? ' active' : ''}`} href="#/shift" title="End shift / log out">
             <span className="user-avatar" aria-hidden>{session.user.name.trim()[0]?.toUpperCase()}</span>
             <span>
               {session.user.name}
               <span className="user-since">since {formatTime(session.shift.startTime)} · End shift</span>
             </span>
-          </a>
+          </a>}
           <button
             type="button"
             className="nav-link theme-toggle"

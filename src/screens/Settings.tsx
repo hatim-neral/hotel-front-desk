@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Guest, Room, RoomType, Settings, User } from '../types';
 import { assignGuestNo, deleteGuest, isValidUsername, listUsers, resetGuestCounter, saveGuest, saveRooms, saveSettings, saveUser, suggestUsername, updateRoom, USERNAME_RULE } from '../storage';
-import { createUser, isValidPassword, PASSWORD_RULE, setPin } from '../auth';
+import { createUser, isValidPassword, LOGIN_ENABLED, PASSWORD_RULE, setPin } from '../auth';
 import { builtInAdmin } from '../adminLogin';
 import { getSession } from '../session';
 import { buildSampleGuests, isSample } from '../sampleData';
@@ -112,7 +112,7 @@ export default function SettingsScreen({
         </Section>
       </form>
 
-      <StaffLogins onSaved={onSaved} />
+      {LOGIN_ENABLED && <StaffLogins onSaved={onSaved} />}
       <RoomTypesEditor key={JSON.stringify(settings.roomTypes)} settings={settings} rooms={rooms} onSaved={onSaved} />
       <RoomsEditor settings={settings} rooms={rooms} guests={guests} onSaved={onSaved} />
       <RoomListUpload settings={settings} rooms={rooms} onSaved={onSaved} />

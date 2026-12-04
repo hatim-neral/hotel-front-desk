@@ -2,7 +2,7 @@
 // This identifies who is working at the desk; it is not protection against someone with access to the
 // device's browser data (everything is stored on this device).
 import type { Role, Shift, User } from './types';
-import { cleanUsername, listShifts, listUsers, newId, saveSessionRef, saveShift, saveUser } from './storage';
+import { cleanUsername, listShifts, listUsers, loadSessionRef, newId, saveSessionRef, saveShift, saveUser } from './storage';
 import { builtInAdmin, checkBuiltInAdmin } from './adminLogin';
 import { setSession } from './session';
 import { nowTime, todayStr } from './utils';
@@ -39,6 +39,31 @@ export async function createUser(name: string, username: string, role: Role, pas
   };
   await saveUser(user);
   return user;
+}
+
+// Sign-in is switched off for now: the site opens straight to the front desk as the admin.
+// Set to true to bring back the Reception / Admin sign-in screen and the staff logins in Settings.
+export const LOGIN_ENABLED = false;
+
+// With sign-in switched off: carry on the admin's open shift, or start one (only once, even if the
+// screen asks twice while it is opening)
+let opening: Promise<void> | null = null;
+export function openWithoutLogin(): Promise<void> {
+  opening ??= openAsAdmin().finally(() => (opening = null));
+  return opening;
+}
+
+async function openAsAdmin(): Promise<void> {
+  const ref = loadSessionRef();
+  const resumed = await resumeSession(ref);
+  if (resumed?.user.role === 'admin') return;
+  const local = (await listUsers()).find((u) => u.role === 'admin');
+  const user: User = local ?? {
+    id: newId(), name: builtInAdmin?.name ?? 'Admin', username: builtInAdmin?.username ?? 'admin', role: 'admin',
+    active: true, createdAt: new Date().toISOString(), pinHash: '', salt: '',
+  };
+  if (!local) await saveUser(user);
+  await startShift(user);
 }
 
 export type SignInResult = { user: User } | { error: string };
